@@ -39,7 +39,9 @@ region = eu-west-1
 });
 
 test("formatTimeRemaining displays human readable expiration intervals", () => {
-  const inTwoHours = new Date(Date.now() + 2 * 3600 * 1000 + 15 * 60 * 1000);
+  // +30s buffer: formatTimeRemaining floors to whole minutes, so an exact
+  // 2h15m offset races to 2h14m if any millisecond elapses in between.
+  const inTwoHours = new Date(Date.now() + (2 * 3600 + 15 * 60 + 30) * 1000);
   const remainingStr = formatTimeRemaining(inTwoHours);
   assert.ok(remainingStr.includes("2h 15m remaining"));
 
