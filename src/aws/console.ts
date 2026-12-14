@@ -1,5 +1,5 @@
 import https from "node:https";
-import { exec } from "node:child_process";
+import { execFile } from "node:child_process";
 import type { AWSCredentials } from "../types.js";
 
 export interface ConsoleUrlOptions {
@@ -77,18 +77,20 @@ export async function getConsoleLoginUrl(
 export function openBrowser(url: string): Promise<boolean> {
   return new Promise((resolve) => {
     const platform = process.platform;
-    let cmd = "";
-
-    if (platform === "darwin") {
-      cmd = `open "${url}"`;
-    } else if (platform === "win32") {
-      cmd = `start "" "${url}"`;
-    } else {
-      cmd = `xdg-open "${url}" 2>/dev/null || sensible-browser "${url}" 2>/dev/null || x-www-browser "${url}" 2>/dev/null`;
-    }
-
-    exec(cmd, (err) => {
-      resolve(!err);
-    });
+    const attempts: Array<[string, string[]]> =
+      platform === "darwin"
+        ? [["open", [url]]]
+        : platform === "win32"
+          ? [["rundll32", ["url.dll,FileProtocolHandler", url]]]
+          : [["xdg-open", [url]], ["sensible-browser", [url]], ["x-www-browser", [url]]];
+    const tryNext = (i: number): void => {
+      if (i >= attempts.length) return resolve(false);
+      const [cmd, args] = attempts[i];
+      execFile(cmd, args, { stdio: "ignore" }, (err) => {
+        if (!err) resolve(true);
+        else tryNext(i + 1);
+      });
+    };
+    tryNext(0);
   });
 }
