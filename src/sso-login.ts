@@ -5,7 +5,7 @@ import { listSSOAccounts, listSSORoles, getSSORoleCredentials } from "./aws/sso.
 import { promptSelectSSOAccount, promptSelectSSORole } from "./ui/sso-selector.js";
 import { writeAwsCredentialsFile } from "./aws/credentials.js";
 import { assumeChainedRole } from "./aws/sts.js";
-import picocolors from "picocolors";
+import picocolors from "./utils/colors.js";
 
 /**
  * Performs full AWS IAM Identity Center (AWS SSO) authentication flow.

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import picocolors from "picocolors";
+import picocolors from "./utils/colors.js";
 import { saveProfile, listProfiles } from "./config/profile-store.js";
 import type { ProfileConfig } from "./types.js";
 

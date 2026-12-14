@@ -1,4 +1,6 @@
 import { Command } from "commander";
+import fs from "fs";
+import path from "path";
 import { text, intro, outro } from "@clack/prompts";
 import { login } from "./login.js";
 import { ssoLogin } from "./sso-login.js";
@@ -13,7 +15,16 @@ import { showProfileStatus } from "./status.js";
 import { importAwsProfiles } from "./importer.js";
 import { loginAll } from "./batch-login.js";
 import { spawn } from "child_process";
-import picocolors from "picocolors";
+import picocolors from "./utils/colors.js";
+
+
+function pkgVersion(): string {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(path.dirname(fs.realpathSync(process.argv[1])), "..", "package.json"), "utf-8")).version;
+  } catch {
+    return "0.0.0";
+  }
+}
 
 async function main() {
   const program = new Command();
@@ -23,7 +34,7 @@ async function main() {
     .description(
       "Modern, zero-fragility Microsoft Entra ID (Azure AD) and AWS SSO (IAM Identity Center) authentication CLI tool."
     )
-    .version("1.3.0", "-v, --version", "Output current version");
+    .version(pkgVersion(), "-v, --version", "Output current version");
 
   // Default Login Command
   program

@@ -1,6 +1,6 @@
 import { DeviceCodeResponse } from "../types.js";
-import { renderQR } from "qr-term";
-import picocolors from "picocolors";
+import { renderQR } from "../utils/qr.js";
+import picocolors from "../utils/colors.js";
 
 const DEFAULT_SCOPE = "openid profile email https://graph.microsoft.com/.default";
 

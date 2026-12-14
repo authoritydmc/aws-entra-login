@@ -1,4 +1,4 @@
-import picocolors from "picocolors";
+import picocolors from "./utils/colors.js";
 import { listProfiles } from "./config/profile-store.js";
 import { login } from "./login.js";
 import { ssoLogin } from "./sso-login.js";

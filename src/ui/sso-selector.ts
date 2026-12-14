@@ -1,5 +1,5 @@
 import { select, isCancel, cancel } from "@clack/prompts";
-import picocolors from "picocolors";
+import picocolors from "../utils/colors.js";
 import { SSOAccount, SSORole } from "../types.js";
 
 /**

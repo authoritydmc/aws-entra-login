@@ -1,10 +1,26 @@
-import {
-  SSOClient,
-  ListAccountsCommand,
-  ListAccountRolesCommand,
-  GetRoleCredentialsCommand,
-} from "@aws-sdk/client-sso";
 import { SSOAccount, SSORole, AWSCredentials } from "../types.js";
+
+/**
+ * AWS SSO portal API (ListAccounts / ListAccountRoles / GetRoleCredentials).
+ * Authenticated with the SSO access token as a query parameter — no SigV4
+ * signing required, so plain fetch replaces the SDK client.
+ */
+async function portalGet(ssoRegion: string, path: string, params: Record<string, string>): Promise<any> {
+  const url = new URL(`https://portal.sso.${ssoRegion}.amazonaws.com/federation/${path}`);
+  for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+  const res = await fetch(url.toString());
+  const text = await res.text();
+  let json: any = null;
+  try { json = JSON.parse(text); } catch {}
+  if (!res.ok) {
+    const message = json?.error?.message || json?.message || json?.error || text.slice(0, 300);
+    const err: any = new Error(String(message));
+    err.name = json?.error?.code || "AwsError";
+    err.statusCode = res.status;
+    throw err;
+  }
+  return json;
+}
 
 /**
  * Lists all AWS accounts accessible to the authenticated SSO user.
@@ -13,17 +29,14 @@ export async function listSSOAccounts(
   ssoRegion: string,
   accessToken: string
 ): Promise<SSOAccount[]> {
-  const client = new SSOClient({ region: ssoRegion });
   const accounts: SSOAccount[] = [];
   let nextToken: string | undefined;
 
   do {
-    const res = await client.send(
-      new ListAccountsCommand({
-        accessToken,
-        nextToken,
-      })
-    );
+    const res = await portalGet(ssoRegion, "accounts", {
+      access_token: accessToken,
+      ...(nextToken ? { nextToken } : {}),
+    });
 
     if (res.accountList) {
       for (const acc of res.accountList) {
@@ -51,18 +64,14 @@ export async function listSSORoles(
   accessToken: string,
   accountId: string
 ): Promise<SSORole[]> {
-  const client = new SSOClient({ region: ssoRegion });
   const roles: SSORole[] = [];
   let nextToken: string | undefined;
 
   do {
-    const res = await client.send(
-      new ListAccountRolesCommand({
-        accessToken,
-        accountId,
-        nextToken,
-      })
-    );
+    const res = await portalGet(ssoRegion, `accounts/${encodeURIComponent(accountId)}/roles`, {
+      access_token: accessToken,
+      ...(nextToken ? { nextToken } : {}),
+    });
 
     if (res.roleList) {
       for (const role of res.roleList) {
@@ -90,14 +99,11 @@ export async function getSSORoleCredentials(params: {
   accountId: string;
   roleName: string;
 }): Promise<AWSCredentials> {
-  const client = new SSOClient({ region: params.ssoRegion });
-  const res = await client.send(
-    new GetRoleCredentialsCommand({
-      accessToken: params.accessToken,
-      accountId: params.accountId,
-      roleName: params.roleName,
-    })
-  );
+  const res = await portalGet(params.ssoRegion, "credentials", {
+    access_token: params.accessToken,
+    account_id: params.accountId,
+    role_name: params.roleName,
+  });
 
   if (
     !res.roleCredentials?.accessKeyId ||

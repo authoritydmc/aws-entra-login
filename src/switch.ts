@@ -6,7 +6,7 @@ import { writeAwsCredentialsFile } from "./aws/credentials.js";
 import { login } from "./login.js";
 import { assumeChainedRole } from "./aws/sts.js";
 import { AWSCredentials, LoginOptions } from "./types.js";
-import picocolors from "picocolors";
+import picocolors from "./utils/colors.js";
 
 export interface SwitchRoleOptions {
   profile?: string;

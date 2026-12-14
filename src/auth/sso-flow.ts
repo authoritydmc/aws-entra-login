@@ -1,18 +1,44 @@
-import {
-  SSOOIDCClient,
-  RegisterClientCommand,
-  StartDeviceAuthorizationCommand,
-  CreateTokenCommand,
-} from "@aws-sdk/client-sso-oidc";
 import fs from "fs";
 import path from "path";
 import os from "os";
 import crypto from "crypto";
-import picocolors from "picocolors";
-import { renderQR } from "qr-term";
+import picocolors from "../utils/colors.js";
+import { renderQR } from "../utils/qr.js";
 import { SSOTokenCache } from "../types.js";
 
 const SSO_CACHE_DIR = path.join(os.homedir(), ".aws-entra-login", "sso-cache");
+
+// AWS SSO OIDC endpoints are unauthenticated JSON POSTs — plain fetch
+// replaces the SDK client. Error codes are mapped to the SDK-style
+// exception names the polling loop below switches on.
+const OIDC_ERROR_NAMES: Record<string, string> = {
+  authorization_pending: "AuthorizationPendingException",
+  slow_down: "SlowDownException",
+  expired_token: "ExpiredTokenException",
+  access_denied: "AccessDeniedException",
+  invalid_grant: "InvalidGrantException",
+  invalid_client: "InvalidClientException",
+  unauthorized_client: "UnauthorizedClientException",
+};
+
+async function oidcPost(ssoRegion: string, body: Record<string, unknown>): Promise<any> {
+  const res = await fetch(`https://oidc.${ssoRegion}.amazonaws.com/`, {
+    method: "POST",
+    headers: { "content-type": "application/x-amz-json-1.1" },
+    body: JSON.stringify(body),
+  });
+  const text = await res.text();
+  let json: any = null;
+  try { json = JSON.parse(text); } catch {}
+  if (!res.ok) {
+    const code = String(json?.error || json?.__type || "AwsError");
+    const err: any = new Error(String(json?.error_description || json?.message || text.slice(0, 300)));
+    err.name = OIDC_ERROR_NAMES[code] || code.split("#").pop() || "AwsError";
+    err.statusCode = res.status;
+    throw err;
+  }
+  return json;
+}
 
 function getCacheFilePath(startUrl: string): string {
   const hash = crypto.createHash("sha1").update(startUrl).digest("hex");
@@ -51,13 +77,10 @@ export interface RegisterClientResult {
 export async function registerOIDCClient(
   ssoRegion: string
 ): Promise<RegisterClientResult> {
-  const client = new SSOOIDCClient({ region: ssoRegion });
-  const res = await client.send(
-    new RegisterClientCommand({
-      clientName: "aws-entra-login-cli",
-      clientType: "public",
-    })
-  );
+  const res = await oidcPost(ssoRegion, {
+    clientName: "aws-entra-login-cli",
+    clientType: "public",
+  });
 
   if (!res.clientId || !res.clientSecret) {
     throw new Error("Failed to register AWS SSO OIDC client.");
@@ -88,14 +111,11 @@ export async function startSSODeviceAuth(
   clientId: string,
   clientSecret: string
 ): Promise<DeviceAuthResult> {
-  const client = new SSOOIDCClient({ region: ssoRegion });
-  const res = await client.send(
-    new StartDeviceAuthorizationCommand({
-      clientId,
-      clientSecret,
-      startUrl,
-    })
-  );
+  const res = await oidcPost(ssoRegion, {
+    clientId,
+    clientSecret,
+    startUrl,
+  });
 
   if (!res.deviceCode || !res.userCode || !res.verificationUri) {
     throw new Error("Failed to start AWS SSO device authorization.");
@@ -139,7 +159,6 @@ export async function pollSSOToken(
   intervalSeconds: number = 5,
   expiresInSeconds: number = 600
 ): Promise<SSOTokenCache> {
-  const client = new SSOOIDCClient({ region: ssoRegion });
   const startTime = Date.now();
   const maxTime = startTime + expiresInSeconds * 1000;
   let interval = intervalSeconds * 1000;
@@ -148,14 +167,12 @@ export async function pollSSOToken(
     await new Promise((resolve) => setTimeout(resolve, interval));
 
     try {
-      const res = await client.send(
-        new CreateTokenCommand({
-          clientId,
-          clientSecret,
-          grantType: "urn:ietf:params:oauth:grant-type:device_code",
-          deviceCode,
-        })
-      );
+      const res = await oidcPost(ssoRegion, {
+        clientId,
+        clientSecret,
+        grantType: "urn:ietf:params:oauth:grant-type:device_code",
+        deviceCode,
+      });
 
       if (res.accessToken) {
         const expiresAt = new Date(Date.now() + (res.expiresIn || 28800) * 1000).toISOString();

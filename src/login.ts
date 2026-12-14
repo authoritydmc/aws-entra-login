@@ -6,7 +6,7 @@ import { promptSelectRole } from "./ui/role-selector.js";
 import { assumeRoleWithSAML, assumeChainedRole } from "./aws/sts.js";
 import { writeAwsCredentialsFile } from "./aws/credentials.js";
 import { ssoLogin } from "./sso-login.js";
-import picocolors from "picocolors";
+import picocolors from "./utils/colors.js";
 
 /**
  * Universal login function supporting Microsoft Entra ID (Azure AD) and AWS SSO (IAM Identity Center).
